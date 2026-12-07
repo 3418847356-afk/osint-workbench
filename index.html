@@ -1,0 +1,171 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSINT 工作台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#edf3fb;font:15px system-ui}
+header{padding:22px;background:#172a40}
+h1{margin:0;font-size:24px}
+nav{display:flex;gap:7px;overflow:auto;padding:12px;background:#101b2b;position:sticky;top:0}
+button{background:#1b665d;color:white;border:0;border-radius:9px;padding:11px;cursor:pointer}
+nav button{white-space:nowrap;background:#24354b}
+main{max-width:850px;margin:auto;padding:14px}
+section{background:#152236;border:1px solid #2b3c53;border-radius:14px;padding:16px;margin-bottom:14px}
+input,textarea,select{width:100%;padding:12px;margin:7px 0 13px;background:#0b1728;color:white;border:1px solid #354861;border-radius:8px}
+textarea{min-height:75px}
+label{color:#aabbd0;font-size:13px}
+.item{border-top:1px solid #354861;padding:12px 0;overflow-wrap:anywhere}
+a{color:#66d9c2}
+.hidden{display:none}
+.muted{color:#9fb0c5;font-size:13px}
+.danger{background:#8c3945}
+</style>
+</head>
+<body>
+<header>
+<h1>OSINT 工作台</h1>
+<div class="muted">公开信息研究 · 案例管理 · 证据整理</div>
+</header>
+<nav>
+<button onclick="show('home')">概览</button>
+<button onclick="show('search')">公开搜索</button>
+<button onclick="show('cases')">案例档案</button>
+<button onclick="show('evidence')">证据记录</button>
+<button onclick="show('relations')">关系整理</button>
+<button onclick="show('backup')">数据备份</button>
+</nav>
+<main>
+<div id="home">
+<section>
+<h2>工作台概览</h2>
+<p>案例：<b id="nc">0</b>　证据：<b id="ne">0</b>　关系：<b id="nr">0</b></p>
+<p class="muted">数据保存在当前浏览器本地，请定期备份。</p>
+</section>
+<section>
+<h3>使用须知</h3>
+<p>仅用于合法公开信息研究、组织和域名调查，或你拥有明确授权的资产。不得用于开盒、跟踪、骚扰或收集他人的住址、身份证号、精确位置、密码等敏感信息。</p>
+</section>
+</div>
+<div id="search" class="hidden">
+<section>
+<h2>公开信息搜索</h2>
+<label>关键词</label>
+<input id="q" placeholder="例如：example.org">
+<label>搜索类型</label>
+<select id="kind">
+<option value="web">网页搜索</option>
+<option value="news">新闻搜索</option>
+<option value="social">公开社交页面</option>
+</select>
+<button onclick="searchWeb()">开始搜索</button>
+<div class="item">
+<p><a href="https://lookup.icann.org/" target="_blank">ICANN 域名查询</a></p>
+<p><a href="https://web.archive.org/" target="_blank">Wayback 历史网页</a></p>
+<p><a href="https://haveibeenpwned.com/" target="_blank">HIBP（仅检查自己的邮箱）</a></p>
+<p><a href="https://telegram.org/faq" target="_blank">Telegram 官方 FAQ</a></p>
+</div>
+</section>
+</div>
+<div id="cases" class="hidden">
+<section>
+<h2>创建案例</h2>
+<label>案例名称</label>
+<input id="cn" placeholder="例如：自有网站安全审查">
+<label>研究范围和授权说明</label>
+<textarea id="cs"></textarea>
+<button onclick="addCase()">保存案例</button>
+</section>
+<section><h2>案例列表</h2><div id="cl"></div></section>
+</div>
+<div id="evidence" class="hidden">
+<section>
+<h2>添加证据</h2>
+<label>关联案例</label><select id="ec"></select>
+<label>来源标题</label><input id="et">
+<label>来源网址</label><input id="eu" placeholder="https://">
+<label>核验状态</label>
+<select id="es"><option>待核验</option><option>已核验</option><option>无法确认</option></select>
+<label>备注</label><textarea id="en"></textarea>
+<button onclick="addEvidence()">保存证据</button>
+</section>
+<section><h2>证据清单</h2><div id="el"></div></section>
+</div>
+<div id="relations" class="hidden">
+<section>
+<h2>添加关系</h2>
+<label>实体 A</label><input id="ra">
+<label>关系描述</label><input id="rt" placeholder="例如：公开资料列出的合作关系">
+<label>实体 B</label><input id="rb">
+<label>支持来源网址</label><input id="ru" placeholder="https://">
+<button onclick="addRelation()">保存关系</button>
+</section>
+<section><h2>关系记录</h2><div id="rl"></div></section>
+</div>
+<div id="backup" class="hidden">
+<section>
+<h2>数据备份</h2>
+<button onclick="backup()">导出 JSON 备份</button>
+<p class="muted">换设备前请导出备份。导入备份会覆盖当前记录。</p>
+<label>导入 JSON 文件</label>
+<input type="file" accept=".json,application/json" onchange="restore(event)">
+<button class="danger" onclick="clearAll()">清空全部数据</button>
+</section>
+</div>
+</main>
+<script>
+const KEY='osint_workbench_data';
+let data={cases:[],evidence:[],relations:[]};
+try{data=Object.assign(data,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const $=id=>document.getElementById(id);
+const safe=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+function show(id){document.querySelectorAll('main>div').forEach(x=>x.classList.add('hidden'));$(id).classList.remove('hidden')}
+function searchWeb(){
+let q=$('q').value.trim();if(!q)return alert('请输入关键词');
+let k=$('kind').value;
+let base=k==='news'?'https://www.google.com/search?tbm=nws&q=':'https://www.google.com/search?q=';
+window.open(base+encodeURIComponent(q+(k==='social'?' site:x.com OR site:linkedin.com':'')),'_blank');
+}
+function addCase(){
+if(!$('cn').value.trim())return alert('请填写案例名称');
+data.cases.push({id:Date.now(),name:$('cn').value,scope:$('cs').value});
+$('cn').value='';$('cs').value='';save();
+}
+function addEvidence(){
+if(!$('et').value.trim()||!$('eu').value.trim())return alert('请填写标题和网址');
+data.evidence.push({id:Date.now(),caseId:$('ec').value,title:$('et').value,url:$('eu').value,status:$('es').value,note:$('en').value});
+$('et').value='';$('eu').value='';$('en').value='';save();
+}
+function addRelation(){
+if(!$('ra').value.trim()||!$('rt').value.trim()||!$('rb').value.trim())return alert('请填写实体和关系');
+data.relations.push({id:Date.now(),a:$('ra').value,type:$('rt').value,b:$('rb').value,url:$('ru').value});
+$('ra').value='';$('rt').value='';$('rb').value='';$('ru').value='';save();
+}
+function remove(type,id){if(confirm('确定删除？')){data[type]=data[type].filter(x=>x.id!==id);save()}}
+function render(){
+$('nc').textContent=data.cases.length;
+$('ne').textContent=data.evidence.length;
+$('nr').textContent=data.relations.length;
+$('cl').innerHTML=data.cases.map(x=>`<div class="item"><b>${safe(x.name)}</b><p>${safe(x.scope)}</p><button class="danger" onclick="remove('cases',${x.id})">删除</button></div>`).join('')||'<p class="muted">暂无案例</p>';
+$('ec').innerHTML='<option value="">未关联案例</option>'+data.cases.map(x=>`<option value="${x.id}">${safe(x.name)}</option>`).join('');
+$('el').innerHTML=data.evidence.map(x=>`<div class="item"><b>${safe(x.title)}</b> · ${safe(x.status)}<p><a href="${safe(x.url)}" target="_blank">${safe(x.url)}</a></p><p>${safe(x.note)}</p><button class="danger" onclick="remove('evidence',${x.id})">删除</button></div>`).join('')||'<p class="muted">暂无证据</p>';
+$('rl').innerHTML=data.relations.map(x=>`<div class="item"><b>${safe(x.a)}</b> — ${safe(x.type)} — <b>${safe(x.b)}</b><p>${safe(x.url)}</p><button class="danger" onclick="remove('relations',${x.id})">删除</button></div>`).join('')||'<p class="muted">暂无关系</p>';
+}
+function backup(){
+let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='osint-backup.json';a.click();URL.revokeObjectURL(a.href);
+}
+function restore(e){
+let f=e.target.files[0];if(!f)return;
+let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.cases)||!Array.isArray(d.evidence)||!Array.isArray(d.relations))throw 0;data=d;save();alert('导入成功')}catch(x){alert('备份文件无效')}};
+r.readAsText(f);
+}
+function clearAll(){if(confirm('确定清空全部数据？')){data={cases:[],evidence:[],relations:[]};save()}}
+render();
+</script>
+</body>
+</html>
